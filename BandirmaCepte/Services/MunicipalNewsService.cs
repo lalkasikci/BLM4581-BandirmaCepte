@@ -78,14 +78,27 @@ public sealed class MunicipalNewsService
         try
         {
             var html = await _httpClient.GetStringAsync(articleUrl, cancellationToken);
-            var description = Regex.Match(html,
-                "<meta\\b(?=[^>]*(?:name|property)=[\\\"'](?:description|og:description)[\\\"'])(?=[^>]*content=[\\\"'](?<text>[^\\\"']+)[\\\"'])[^>]*>",
-                RegexOptions.IgnoreCase | RegexOptions.Singleline);
-            var summary = description.Success ? CleanText(description.Groups["text"].Value) : string.Empty;
+            var summary = string.Empty;
+            foreach (Match meta in Regex.Matches(html, "<meta\\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Singleline))
+            {
+                var tag = meta.Value;
+                var name = Regex.Match(tag, "(?:name|property)=[\\\"'](?<value>[^\\\"']+)[\\\"']", RegexOptions.IgnoreCase).Groups["value"].Value;
+                if (!name.Equals("description", StringComparison.OrdinalIgnoreCase) &&
+                    !name.Equals("og:description", StringComparison.OrdinalIgnoreCase)) continue;
+                var content = Regex.Match(tag, "content=[\\\"'](?<value>[^\\\"']+)[\\\"']", RegexOptions.IgnoreCase).Groups["value"].Value;
+                if (!string.IsNullOrWhiteSpace(content))
+                {
+                    summary = CleanText(content);
+                    break;
+                }
+            }
 
             if (summary.Length < 30)
             {
-                var paragraphs = Regex.Matches(html, "<p\\b[^>]*>(?<text>.*?)</p>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+                var article = Regex.Match(html, "<article\\b[^>]*>(?<body>.*?)</article>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+                var paragraphs = article.Success
+                    ? Regex.Matches(article.Groups["body"].Value, "<p\\b[^>]*>(?<text>.*?)</p>", RegexOptions.IgnoreCase | RegexOptions.Singleline)
+                    : Regex.Matches(string.Empty, "a^", RegexOptions.None);
                 summary = paragraphs.Select(match => CleanText(match.Groups["text"].Value))
                     .FirstOrDefault(text => text.Length >= 50) ?? summary;
             }

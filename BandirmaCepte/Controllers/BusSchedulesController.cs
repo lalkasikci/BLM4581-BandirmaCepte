@@ -60,6 +60,28 @@ public class BusSchedulesController : ControllerBase
     }
 
     [Authorize(Policy = "AdminOnly")]
+    [HttpPut("{id}")]
+    public async Task<IActionResult> Update(int id, [FromBody] BusSchedule schedule)
+    {
+        if (id != schedule.Id) return BadRequest();
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+
+        var existing = await _context.BusSchedules.FindAsync(id);
+        if (existing == null) return NotFound();
+
+        var busLineExists = await _context.BusLines.AnyAsync(b => b.Id == schedule.BusLineId);
+        if (!busLineExists) return BadRequest("Belirtilen otobüs hattı bulunamadı.");
+
+        existing.BusLineId = schedule.BusLineId;
+        existing.DepartureTime = schedule.DepartureTime;
+        existing.DeparturePoint = schedule.DeparturePoint;
+        existing.ArrivalPoint = schedule.ArrivalPoint;
+        existing.DayType = schedule.DayType;
+        await _context.SaveChangesAsync();
+        return NoContent();
+    }
+
+    [Authorize(Policy = "AdminOnly")]
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(int id)
     {

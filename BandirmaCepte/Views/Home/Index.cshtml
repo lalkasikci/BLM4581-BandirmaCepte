@@ -179,6 +179,7 @@
                             <i class="fa-solid fa-user me-1"></i> Giriş Yap / Kayıt
                         </button>
                     </div>
+                    <a id="adminPanelLink" class="btn btn-outline-primary btn-sm" href="/Home/Admin" style="display:none">Yönetici Paneli</a>
                 </div>
             </div>
         </div>
@@ -482,12 +483,15 @@
                 `;
                 if (role === 'Admin') {
                     adminActionBtn.style.display = 'block';
+                    document.getElementById('adminPanelLink').style.display = 'inline-block';
                 } else {
                     adminActionBtn.style.display = 'none';
+                    document.getElementById('adminPanelLink').style.display = 'none';
                 }
             } else {
                 currentUser = null;
                 adminActionBtn.style.display = 'none';
+                document.getElementById('adminPanelLink').style.display = 'none';
                 authArea.innerHTML = `
                     <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#authModal">
                         <i class="fa-solid fa-user me-1"></i> Giriş Yap / Kayıt

@@ -71,9 +71,12 @@ public class BusLinesController : ControllerBase
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(int id)
     {
-        var line = await _context.BusLines.FindAsync(id);
+        var line = await _context.BusLines
+            .Include(item => item.Schedules)
+            .FirstOrDefaultAsync(item => item.Id == id);
         if (line == null) return NotFound();
 
+        _context.BusSchedules.RemoveRange(line.Schedules);
         _context.BusLines.Remove(line);
         await _context.SaveChangesAsync();
         return NoContent();
