@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using BandirmaCepte.Data;
 using BandirmaCepte.Models;
+using BandirmaCepte.Services;
 
 namespace BandirmaCepte.Controllers;
 
@@ -11,10 +12,37 @@ namespace BandirmaCepte.Controllers;
 public class EarthquakesController : ControllerBase
 {
     private readonly BandirmaContext _context;
+    private readonly AfadEarthquakeService _afadEarthquakeService;
 
-    public EarthquakesController(BandirmaContext context)
+    public EarthquakesController(BandirmaContext context, AfadEarthquakeService afadEarthquakeService)
     {
         _context = context;
+        _afadEarthquakeService = afadEarthquakeService;
+    }
+
+    [HttpGet("recent")]
+    public async Task<ActionResult<IEnumerable<Earthquake>>> GetRecent(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _afadEarthquakeService.GetRecentAsync(cancellationToken));
+        }
+        catch (HttpRequestException)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "AFAD deprem servisine şu anda ulaşılamıyor." });
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "AFAD deprem servisi zamanında yanıt vermedi." });
+        }
+        catch (InvalidDataException)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { message = "AFAD deprem servisi beklenmeyen bir yanıt döndürdü." });
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { message = "AFAD deprem verisi okunamadı." });
+        }
     }
 
     [HttpGet]

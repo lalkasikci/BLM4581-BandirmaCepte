@@ -19,10 +19,25 @@ builder.Services.AddHttpClient<BandirmaCepte.Services.MunicipalNewsService>(clie
     client.DefaultRequestHeaders.UserAgent.ParseAdd("BandirmaCepte/1.0 (+local community news reader)");
     client.Timeout = TimeSpan.FromSeconds(10);
 });
+builder.Services.AddHttpClient<BandirmaCepte.Services.AfadEarthquakeService>(client =>
+{
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("BandirmaCepte/1.0 (AFAD earthquake data integration)");
+    client.Timeout = TimeSpan.FromSeconds(10);
+});
 builder.Services.AddMemoryCache();
 
 // Add authentication (JWT)
 var jwtSettings = builder.Configuration.GetSection("Jwt");
+var jwtKey = jwtSettings["Key"];
+if (string.IsNullOrWhiteSpace(jwtKey) && builder.Environment.IsDevelopment())
+{
+    jwtKey = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(64));
+    builder.Configuration["Jwt:Key"] = jwtKey;
+}
+
+if (string.IsNullOrWhiteSpace(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32)
+    throw new InvalidOperationException("JWT imzalama anahtarını Jwt__Key ortam değişkeniyle en az 32 bayt olacak şekilde tanımlayın.");
+
 builder.Services.AddAuthentication(options =>
 {
     options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
@@ -38,8 +53,7 @@ builder.Services.AddAuthentication(options =>
         ValidateIssuerSigningKey = true,
         ValidIssuer = jwtSettings["Issuer"],
         ValidAudience = jwtSettings["Audience"],
-        IssuerSigningKey = new SymmetricSecurityKey(
-            Encoding.UTF8.GetBytes(jwtSettings["Key"]!))
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
     };
 });
 
