@@ -29,3 +29,6 @@ bld/
 ## OS generated
 Thumbs.db
 .DS_Store
+
+# Local secrets
+.env
