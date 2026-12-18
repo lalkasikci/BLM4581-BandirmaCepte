@@ -39,6 +39,32 @@ public class NewsController : ControllerBase
         }
     }
 
+    [HttpGet("municipal/article")]
+    [AllowAnonymous]
+    public async Task<ActionResult<MunicipalNewsArticle>> GetMunicipalArticle([FromQuery] string url, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _municipalNews.GetArticleAsync(url, cancellationToken));
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (HttpRequestException)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { message = "Bandırma Belediyesi haber ayrıntısına şu anda ulaşılamıyor." });
+        }
+        catch (InvalidDataException ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { message = ex.Message });
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return StatusCode(StatusCodes.Status504GatewayTimeout, new { message = "Belediye haber ayrıntısı zaman aşımına uğradı." });
+        }
+    }
+
     [HttpGet]
     public async Task<ActionResult<IEnumerable<News>>> GetAll()
     {

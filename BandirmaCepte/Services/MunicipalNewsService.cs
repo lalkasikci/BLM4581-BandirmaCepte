@@ -39,6 +39,39 @@ public sealed class MunicipalNewsService
         return Array.Empty<MunicipalNewsItem>();
     }
 
+    public async Task<MunicipalNewsArticle> GetArticleAsync(string url, CancellationToken cancellationToken)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var articleUri) ||
+            articleUri.Scheme != Uri.UriSchemeHttps ||
+            !articleUri.Host.Equals("www.bandirma.bel.tr", StringComparison.OrdinalIgnoreCase) ||
+            !articleUri.AbsolutePath.StartsWith("/haber/", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Geçerli bir Bandırma Belediyesi haber bağlantısı gerekli.", nameof(url));
+
+        var cacheKey = $"municipal-news-article:{articleUri.AbsolutePath}";
+        if (_cache.TryGetValue(cacheKey, out MunicipalNewsArticle? cachedArticle) && cachedArticle is not null)
+            return cachedArticle;
+
+        var html = await _httpClient.GetStringAsync(articleUri, cancellationToken);
+        var titleHtml = FindClassContent(html, "news-title", "h[1-6]");
+        var title = CleanNewsTitle(CleanText(titleHtml));
+        if (string.IsNullOrWhiteSpace(title)) title = "Bandırma Belediyesi Haberi";
+
+        var descriptionHtml = FindClassContent(html, "news-description", "div");
+        var content = ExtractParagraphs(descriptionHtml);
+        if (content.Length == 0)
+        {
+            var meta = Regex.Match(html, "<meta\\b[^>]*(?:name|property)=[\\\"'](?:description|og:description)[\\\"'][^>]*>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            var contentMatch = Regex.Match(meta.Value, "content=[\\\"'](?<text>[^\\\"']+)[\\\"']", RegexOptions.IgnoreCase);
+            if (contentMatch.Success) content = CleanText(contentMatch.Groups["text"].Value);
+        }
+        if (content.Length > 20000) content = content[..20000];
+        if (string.IsNullOrWhiteSpace(content))
+            throw new InvalidDataException("Belediye haber sayfasında haber metni bulunamadı.");
+        var article = new MunicipalNewsArticle(title, content, articleUri.ToString());
+        _cache.Set(cacheKey, article, TimeSpan.FromMinutes(10));
+        return article;
+    }
+
     private async Task<IReadOnlyList<MunicipalNewsItem>> LoadLatestAsync(CancellationToken cancellationToken)
     {
         using var response = await _httpClient.GetAsync(NewsPage, cancellationToken);
@@ -62,62 +95,39 @@ public sealed class MunicipalNewsService
             if (candidates.Count == 20) break;
         }
 
-        var summaries = new string?[candidates.Count];
-        await Parallel.ForEachAsync(Enumerable.Range(0, candidates.Count),
-            new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = cancellationToken },
-            async (index, token) => summaries[index] = await GetSummaryAsync(candidates[index].Url, token));
-
         for (var index = 0; index < candidates.Count; index++)
-            items.Add(new MunicipalNewsItem(candidates[index].Title, "Bandırma Belediyesi", candidates[index].Url, summaries[index]));
+            items.Add(new MunicipalNewsItem(
+                CleanNewsTitle(candidates[index].Title), "Bandırma Belediyesi", candidates[index].Url,
+                null, null));
 
         return items;
-    }
-
-    private async Task<string?> GetSummaryAsync(string articleUrl, CancellationToken cancellationToken)
-    {
-        try
-        {
-            var html = await _httpClient.GetStringAsync(articleUrl, cancellationToken);
-            var summary = string.Empty;
-            foreach (Match meta in Regex.Matches(html, "<meta\\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Singleline))
-            {
-                var tag = meta.Value;
-                var name = Regex.Match(tag, "(?:name|property)=[\\\"'](?<value>[^\\\"']+)[\\\"']", RegexOptions.IgnoreCase).Groups["value"].Value;
-                if (!name.Equals("description", StringComparison.OrdinalIgnoreCase) &&
-                    !name.Equals("og:description", StringComparison.OrdinalIgnoreCase)) continue;
-                var content = Regex.Match(tag, "content=[\\\"'](?<value>[^\\\"']+)[\\\"']", RegexOptions.IgnoreCase).Groups["value"].Value;
-                if (!string.IsNullOrWhiteSpace(content))
-                {
-                    summary = CleanText(content);
-                    break;
-                }
-            }
-
-            if (summary.Length < 30)
-            {
-                var article = Regex.Match(html, "<article\\b[^>]*>(?<body>.*?)</article>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
-                var paragraphs = article.Success
-                    ? Regex.Matches(article.Groups["body"].Value, "<p\\b[^>]*>(?<text>.*?)</p>", RegexOptions.IgnoreCase | RegexOptions.Singleline)
-                    : Regex.Matches(string.Empty, "a^", RegexOptions.None);
-                summary = paragraphs.Select(match => CleanText(match.Groups["text"].Value))
-                    .FirstOrDefault(text => text.Length >= 50) ?? summary;
-            }
-
-            if (summary.Length > 240)
-                summary = summary[..summary.LastIndexOf(' ', 240)] + "…";
-
-            return string.IsNullOrWhiteSpace(summary) ? null : summary;
-        }
-        catch (HttpRequestException)
-        {
-            return null;
-        }
     }
 
     private static string CleanText(string value) =>
         WebUtility.HtmlDecode(Tags.Replace(value, " ")) is string text
             ? Regex.Replace(text, @"\s+", " ").Trim()
             : string.Empty;
+
+    private static string ExtractParagraphs(string html)
+    {
+        return string.Join(Environment.NewLine + Environment.NewLine, ExtractParagraphTexts(html));
+    }
+
+    private static string[] ExtractParagraphTexts(string html) =>
+        Regex.Matches(html, "<p\\b[^>]*>(?<text>.*?)</p>", RegexOptions.IgnoreCase | RegexOptions.Singleline)
+            .Select(match => CleanText(match.Groups["text"].Value))
+            .Where(text => text.Length > 0)
+            .ToArray();
+
+    private static string CleanNewsTitle(string title) => Regex.Replace(title.Trim(), @"\.v$", "", RegexOptions.IgnoreCase).Trim();
+
+    private static string FindClassContent(string html, string className, string tagPattern)
+    {
+        var pattern = $"<(?<tag>{tagPattern})\\b(?=[^>]*\\bclass=[\\\"'][^\\\"']*\\b{Regex.Escape(className)}\\b[^\\\"']*[\\\"'])[^>]*>(?<body>.*?)</\\k<tag>>";
+        var match = Regex.Match(html, pattern, RegexOptions.IgnoreCase | RegexOptions.Singleline);
+        return match.Success ? match.Groups["body"].Value : string.Empty;
+    }
 }
 
-public sealed record MunicipalNewsItem(string Title, string Source, string Url, string? Summary);
+public sealed record MunicipalNewsItem(string Title, string Source, string Url, string? Summary, string? Content = null);
+public sealed record MunicipalNewsArticle(string Title, string Content, string Url);
