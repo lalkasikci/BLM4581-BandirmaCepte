@@ -11,6 +11,7 @@
 **5. Hafta Teslimi:** [Google Drive Bağlantısı](https://drive.google.com/file/d/1Mb0ChbLVpGiAfOhy4-PeZpyzBQF0mT-t/view?usp=sharing)
 **6. Hafta Teslimi:** [Google Drive Bağlantısı](https://drive.google.com/file/d/1B9Tw2QmE3UZwXhUIpnTkI7CBfxSLOgfm/view?usp=sharing)
 **7. Hafta Teslimi:** [Google Drive Bağlantısı](https://drive.google.com/file/d/1dZOcNYGwYugfB5AeGvn76u1uWuHnIYru/view?usp=sharing)
+**8. Hafta Teslimi:** [Google Drive Bağlantısı](https://drive.google.com/file/d/1TfXHalxrhtJLLlr1ke8xMcN8u4QYXYYi/view?usp=sharing)
 Dosya Drive Bağlantısı:[Google Drive Bağlantısı](https://drive.google.com/drive/folders/1yvspIT4KBqQWabtEsUVhYYAO2PwjQfHD?usp=sharing)
 **GitHub Deposu:** [lalkasikci/BLM4581-BandirmaCepte](https://github.com/lalkasikci/BLM4581-BandirmaCepte)  
 **Google Drive Bağlantısı:** [Dönem Projesi Klasörü](https://drive.google.com/drive/folders/1yvspIT4KBqQWabtEsUVhYYAO2PwjQfHD)
