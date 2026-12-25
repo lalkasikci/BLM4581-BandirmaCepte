@@ -182,10 +182,13 @@
                     </li>
                 </ul>
                 <div class="d-flex align-items-center gap-2">
-                    <div id="authArea">
-                        <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#authModal">
-                            <i class="fa-solid fa-user me-1"></i> Giriş Yap / Kayıt
-                        </button>
+                    <div id="authArea" class="d-flex align-items-center gap-2">
+                        <a href="/Home/Login" class="btn btn-primary btn-sm">
+                            <i class="fa-solid fa-right-to-bracket me-1"></i> Giriş Yap
+                        </a>
+                        <a href="/Home/Register" class="btn btn-outline-primary btn-sm">
+                            <i class="fa-solid fa-user-plus me-1"></i> Kayıt Ol
+                        </a>
                     </div>
                     <a id="adminPanelLink" class="btn btn-outline-primary btn-sm" href="/Home/Admin" style="display:none">Yönetici Paneli</a>
                 </div>
@@ -298,7 +301,7 @@
                 <div class="card card-custom p-4">
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h4 class="fw-bold mb-0"><i class="fa-solid fa-prescription-bottle-medical text-danger me-2"></i>Nöbetçi Eczaneler</h4>
-                        <span class="badge bg-danger">Kayıtlı nöbet bilgisi</span>
+                        <span class="badge bg-danger" id="pharmacySourceBadge">Bandırma Belediyesi</span>
                     </div>
                     <div id="pharmaciesContainer">
                         <div class="text-center py-3">
@@ -366,7 +369,7 @@
                             <button class="nav-link active fw-bold" id="login-tab" data-bs-toggle="pill" data-bs-target="#loginPane">Giriş Yap</button>
                         </li>
                         <li class="nav-item">
-                            <button class="nav-link fw-bold" id="register-tab" data-bs-toggle="pill" data-bs-target="#registerPane">Kayıt Ol</button>
+                            <a class="nav-link fw-bold" href="/Home/Register">Kayıt Ol</a>
                         </li>
                     </ul>
                     <div class="tab-content">
@@ -628,6 +631,14 @@
             loadPharmacies();
             loadEmergencyContacts();
             loadEarthquakes();
+            const params = new URLSearchParams(window.location.search);
+            if (params.get('login') === '1' && !localStorage.getItem('token')) {
+                const authModalEl = document.getElementById('authModal');
+                if (authModalEl) {
+                    new bootstrap.Modal(authModalEl).show();
+                }
+                window.history.replaceState({}, document.title, window.location.pathname);
+            }
         });
 
         // 1. OTURUM KONTROLÜ
@@ -664,9 +675,12 @@
                 adminActionBtn.style.display = 'none';
                 document.getElementById('adminPanelLink').style.display = 'none';
                 authArea.innerHTML = `
-                    <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#authModal">
-                        <i class="fa-solid fa-user me-1"></i> Giriş Yap / Kayıt
-                    </button>
+                    <a href="/Home/Login" class="btn btn-primary btn-sm">
+                        <i class="fa-solid fa-right-to-bracket me-1"></i> Giriş Yap
+                    </a>
+                    <a href="/Home/Register" class="btn btn-outline-primary btn-sm">
+                        <i class="fa-solid fa-user-plus me-1"></i> Kayıt Ol
+                    </a>
                 `;
             }
         }
@@ -894,8 +908,23 @@
         // 5. NÖBETÇİ ECZANELER
         async function loadPharmacies() {
             const container = document.getElementById('pharmaciesContainer');
+            const badge = document.getElementById('pharmacySourceBadge');
             try {
-                const list = await requestJson(`${API_URL}/api/pharmacies`);
+                let list = [];
+                let dutyPeriod = null;
+                let isLocalFallback = false;
+
+                try {
+                    const liveData = await requestJson(`${API_URL}/api/pharmacies/on-call`);
+                    list = Array.isArray(liveData?.pharmacies) ? liveData.pharmacies : [];
+                    dutyPeriod = liveData?.dutyPeriod || null;
+                    if (badge) badge.innerText = 'Bandırma Belediyesi';
+                } catch {
+                    isLocalFallback = true;
+                    list = await requestJson(`${API_URL}/api/pharmacies`);
+                    if (badge) badge.innerText = 'Kayıtlı nöbet bilgisi';
+                }
+
                 const orderedList = [...list].sort((a, b) => Number(b.isOnCall) - Number(a.isOnCall) || a.name.localeCompare(b.name, 'tr'));
                 const onCall = orderedList.find(p => p.isOnCall);
                 if (onCall) {
@@ -908,16 +937,21 @@
                     return;
                 }
                 container.innerHTML = `
-                    ${orderedList.map(item => `
+                    ${dutyPeriod ? `<div class="small text-muted mb-2"><i class="fa-regular fa-clock me-1"></i>${escapeHtml(dutyPeriod)}</div>` : ''}
+                    ${isLocalFallback ? '<div class="alert alert-warning py-2 small mb-2">Belediye nöbetçi eczane sayfasına ulaşılamadığı için kayıtlı yerel liste gösteriliyor.</div>' : ''}
+                    ${orderedList.map(item => {
+                        const mapHref = item.mapUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${item.name} ${item.address}`)}`;
+                        return `
                     <div class="p-3 mb-2 rounded border-start border-4 ${item.isOnCall ? 'border-danger bg-danger bg-opacity-10' : 'border-secondary bg-light'}">
                         <div class="d-flex justify-content-between align-items-start">
                             <h6 class="fw-bold mb-1">${escapeHtml(item.name)} ${item.isOnCall ? '<span class="badge bg-danger ms-1">NÖBETÇİ</span>' : ''}</h6>
                             ${item.phone ? `<a href="tel:${escapeHtml(item.phone.replace(/[^+\d]/g, ''))}" class="btn btn-sm btn-outline-danger py-0 px-2 text-nowrap"><i class="fa-solid fa-phone me-1"></i>${escapeHtml(item.phone)}</a>` : '<span class="small text-muted">Telefon yok</span>'}
                         </div>
                         <small class="text-secondary d-block"><i class="fa-solid fa-location-dot me-1"></i>${escapeHtml(item.address)}</small>
-                        <a class="small" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${item.name} ${item.address}`)}" target="_blank" rel="noopener noreferrer">Haritada aç <i class="fa-solid fa-arrow-up-right-from-square ms-1"></i></a>
+                        <a class="small" href="${escapeHtmlAttribute(mapHref)}" target="_blank" rel="noopener noreferrer">Haritada aç <i class="fa-solid fa-arrow-up-right-from-square ms-1"></i></a>
                     </div>
-                `).join('')}`;
+                `;
+                    }).join('')}`;
             } catch (err) {
                 document.getElementById('quickPharmacyName').innerText = 'Bilgi alınamadı';
                 showServiceError(container, 'Eczane bilgileri yüklenemedi.', err, 'loadPharmacies()');

@@ -110,7 +110,21 @@ public sealed class MunicipalNewsService
 
     private static string ExtractParagraphs(string html)
     {
-        return string.Join(Environment.NewLine + Environment.NewLine, ExtractParagraphTexts(html));
+        var paragraphs = ExtractParagraphTexts(html);
+        if (paragraphs.Length > 0)
+            return string.Join(Environment.NewLine + Environment.NewLine, paragraphs);
+
+        if (string.IsNullOrWhiteSpace(html))
+            return string.Empty;
+
+        var normalized = Regex.Replace(html, "<br\\s*/?>", "\n", RegexOptions.IgnoreCase);
+        normalized = WebUtility.HtmlDecode(Tags.Replace(normalized, " "));
+        var blocks = Regex.Split(normalized, @"\r?\n\s*\r?\n")
+            .Select(block => Regex.Replace(block, @"\s+", " ").Trim())
+            .Where(block => block.Length > 0)
+            .ToArray();
+
+        return string.Join(Environment.NewLine + Environment.NewLine, blocks);
     }
 
     private static string[] ExtractParagraphTexts(string html) =>

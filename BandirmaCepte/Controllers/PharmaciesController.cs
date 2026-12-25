@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using BandirmaCepte.Data;
 using BandirmaCepte.Models;
+using BandirmaCepte.Services;
 using Microsoft.AspNetCore.Authorization;
 
 namespace BandirmaCepte.Controllers;
@@ -11,10 +12,40 @@ namespace BandirmaCepte.Controllers;
 public class PharmaciesController : ControllerBase
 {
     private readonly BandirmaContext _context;
+    private readonly BandirmaPharmacyService _pharmacyService;
+    private readonly ILogger<PharmaciesController> _logger;
 
-    public PharmaciesController(BandirmaContext context)
+    public PharmaciesController(
+        BandirmaContext context,
+        BandirmaPharmacyService pharmacyService,
+        ILogger<PharmaciesController> logger)
     {
         _context = context;
+        _pharmacyService = pharmacyService;
+        _logger = logger;
+    }
+
+    [HttpGet("on-call")]
+    [AllowAnonymous]
+    public async Task<ActionResult<OnCallPharmaciesResult>> GetOnCall(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _pharmacyService.GetOnCallAsync(cancellationToken));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return StatusCode(499, new { message = "İstek iptal edildi." });
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException)
+        {
+            _logger.LogError(ex, "Bandırma Belediyesi nöbetçi eczane bilgisi alınamadı.");
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+            {
+                message = "Bandırma Belediyesi nöbetçi eczane servisine şu anda ulaşılamıyor.",
+                source = BandirmaPharmacyService.SourceUrl
+            });
+        }
     }
 
     [HttpGet]

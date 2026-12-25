@@ -65,6 +65,11 @@ builder.Services.AddHttpClient<BandirmaCepte.Services.BandirmaTransitService>(cl
     client.DefaultRequestHeaders.UserAgent.ParseAdd("BandirmaCepte/1.0 (public bus timetable reader)");
     client.Timeout = TimeSpan.FromSeconds(20);
 });
+builder.Services.AddHttpClient<BandirmaCepte.Services.BandirmaPharmacyService>(client =>
+{
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("BandirmaCepte/1.0 (on-call pharmacy reader)");
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
 builder.Logging.AddFilter("System.Net.Http.HttpClient.WeatherService", LogLevel.Warning);
 builder.Services.AddMemoryCache();
 

@@ -58,9 +58,5 @@ dotnet run
 
 | Rol | Kullanıcı Adı | Şifre | Yetkiler |
 |---|---|---|---|
-<<<<<<< Updated upstream
-| **Admin** | `admin` | `Admin123!` | Haber Ekleme / Silme, Tüm Listeleri Görüntüleme |
-=======
 | **Admin** | `admin` | `Admin123!` | Haber/Hat/Deprem/Acil Numara Ekleme, Silme ve Yönetim |
->>>>>>> Stashed changes
 | **User** | `user` | `User123!` | Tüm Listeleri Görüntüleme |
